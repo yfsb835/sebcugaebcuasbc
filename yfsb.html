@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Title</title>
+</head>
+<body>
+
+</body>
+</html>
+from flask import Flask, render_template, request
+from urllib.parse import urlencode, urljoin
+import re
+
+# 初始化Flask应用
+app = Flask(__name__)
+
+# ===================== 核心配置（替换成你的实际域名） =====================
+BASE_DOMAIN = "https://www.zhaoyujie.dev"  # 你的个人域名
+# 模拟博客/作品集数据（实际可替换为数据库查询）
+BLOG_ARTICLES = [
+    {"id": 101, "slug": "how-to-build-personal-website", "title": "手把手搭建个人网站"},
+    {"id": 102, "slug": "python-url-guide", "title": "Python处理URL的技巧"}
+]
+PORTFOLIO_ITEMS = [
+    {"id": 5, "name": "data-visualization-demo", "title": "数据可视化项目"},
+    {"id": 6, "name": "personal-blog-system", "title": "个人博客系统"}
+]
+
+# ===================== URL生成/校验工具函数 =====================
+def generate_personal_article_url(article_slug: str, article_id: int = None) -> str:
+    """生成博客文章详情页URL"""
+    blog_base = urljoin(BASE_DOMAIN, "/blog")
+    if article_id:
+        article_path = f"/{article_id}-{article_slug}"
+    else:
+        article_path = f"/{article_slug}"
+    return urljoin(blog_base, article_path)
+
+def generate_portfolio_item_url(project_id: int, project_name: str) -> str:
+    """生成作品集项目详情页URL"""
+    portfolio_base = urljoin(BASE_DOMAIN, "/portfolio")
+    project_path = f"/{project_id}/{project_name.replace(' ', '-')}"
+    return urljoin(portfolio_base, project_path)
+
+def generate_url_with_params(base_url: str, params: dict) -> str:
+    """生成带参数的URL（UTM追踪/搜索）"""
+    param_str = urlencode(params)
+    return f"{base_url}?{param_str}" if param_str else base_url
+
+def is_valid_url(url: str) -> bool:
+    """校验个人网站URL格式是否合法"""
+    url_pattern = re.compile(
+        r'^(https?:\/\/)?'          # 协议（可选）
+        r'((www\.)?zhaoyujie\.[a-z]{2,6})'  # 你的域名（替换为实际域名）
+        r'(\/[a-zA-Z0-9-_\.]+)*'    # 路径
+        r'(\?[^\s]*)?$'             # 参数
+    )
+    return bool(url_pattern.match(url))
+
+# ===================== 页面路由（对应所有URL路径） =====================
+# 首页（核心：浮现“赵誉杰”）
+@app.route('/')
+def home():
+    # 生成带UTM追踪的首页URL（示例）
+    utm_params = {"utm_source": "direct", "utm_campaign": "2025_profile"}
+    home_with_utm = generate_url_with_params(BASE_DOMAIN, utm_params)
+    return render_template('index.html', home_with_utm=home_with_utm)
+
+# 关于我页面
+@app.route('/about')
+def about():
+    return render_template('about.html')
+
+# 博客专区
+@app.route('/blog')
+def blog():
+    # 生成所有博客文章的URL
+    blog_urls = [
+        {"title": art["title"], "url": generate_personal_article_url(art["slug"], art["id"])}
+        for art in BLOG_ARTICLES
+    ]
+    # 处理博客搜索参数
+    search_keyword = request.args.get('search', '')
+    filtered_blogs = [b for b in blog_urls if search_keyword in b["title"]]
+    return render_template('blog.html', blog_urls=filtered_blogs, search_keyword=search_keyword)
+
+# 作品集专区
+@app.route('/portfolio')
+def portfolio():
+    # 生成所有作品集项目的URL
+    portfolio_urls = [
+        {"title": item["title"], "url": generate_portfolio_item_url(item["id"], item["name"])}
+        for item in PORTFOLIO_ITEMS
+    ]
+    return render_template('portfolio.html', portfolio_urls=portfolio_urls)
+
+# URL校验工具页（可选，展示校验功能）
+@app.route('/url-validator')
+def url_validator():
+    test_url = request.args.get('url', BASE_DOMAIN)
+    is_valid = is_valid_url(test_url)
+    return f"""
+    <html>
+        <head><title>URL校验 - 赵誉杰的网站</title></head>
+        <body style="text-align:center; margin-top:50px; font-family:微软雅黑;">
+            <h2>URL合法性校验</h2>
+            <p>测试URL：{test_url}</p>
+            <p>校验结果：<span style="color:{'green' if is_valid else 'red'};">{'合法' if is_valid else '不合法'}</span></p>
+            <a href="/">返回首页</a>
+        </body>
+    </html>
+    """
+
+# ===================== 运行程序 =====================
+if __name__ == '__main__':
+    # 本地运行：访问 http://localhost:5000
+    app.run(debug=True, host='0.0.0.0', port=5000)
